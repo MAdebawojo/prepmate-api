@@ -1,0 +1,97 @@
+# PrepMate API
+
+PrepMate API is a FastAPI backend. It uses PostgreSQL through SQLAlchemy's async
+driver and Alembic for database migrations.
+
+## Getting started
+
+### Requirements
+
+- Python 3.12 or newer
+- [uv](https://docs.astral.sh/uv/)
+- A reachable PostgreSQL database
+
+### 1. Install dependencies
+
+From the repository root, run:
+
+```bash
+uv sync
+```
+
+### 2. Configure environment variables
+
+Create a local `.env` file from the example:
+
+```bash
+cp .env.example .env
+```
+
+Edit `.env` and set the required values:
+
+| Variable | Required | Description |
+| --- | --- | --- |
+| `DATABASE_URL` | Yes | PostgreSQL connection URL using the `postgresql+asyncpg` driver, for example `postgresql+asyncpg://USER:PASSWORD@HOST:5432/DATABASE`. |
+| `JWT_SECRET` | Yes | Secret used to sign authentication tokens. Use a private, sufficiently random value. |
+| `FRONTEND_URL` | Yes | Frontend base URL used when creating email-verification links. |
+| `DATABASE_CA_CERT_PATH` | No | Path to a database CA certificate when SSL certificate verification is required. Leave blank if it is not needed. |
+| `ENVIRONMENT` | No | Environment name; defaults to `development`. |
+| `ACCESS_TOKEN_MINUTES` | No | Access-token lifetime in minutes; defaults to `60`. |
+| `VERIFICATION_TOKEN_MINUTES` | No | Email-verification token lifetime in minutes; defaults to `1440`. |
+| `LOG_LEVEL` | No | Logging level; defaults to `INFO`. |
+
+Keep `.env` private; it is ignored by Git. Do not commit credentials or secrets.
+
+### 3. Apply database migrations
+
+Make sure the database is running and accessible using `DATABASE_URL`, then run:
+
+```bash
+uv run alembic upgrade head
+```
+
+### 4. Start the development server
+
+```bash
+uv run fastapi dev app/main.py
+```
+
+By default, the API is available at <http://127.0.0.1:8000>. FastAPI's
+interactive API documentation is at <http://127.0.0.1:8000/docs>.
+
+The `/health` endpoint checks database connectivity, so it requires a working
+database connection.
+
+## Project structure
+
+```text
+.
+├── alembic/
+│   ├── versions/          # Database migration revisions
+│   ├── env.py             # Alembic environment and database configuration
+│   └── script.py.mako     # Migration revision template
+├── app/
+│   ├── ai/                # AI-related functionality
+│   ├── api/               # HTTP routers and endpoint definitions
+│   ├── certs/             # Database CA certificate
+│   ├── core/              # Configuration, dependencies, errors, security
+│   ├── db/
+│   │   ├── models/        # SQLAlchemy database models
+│   │   ├── base.py        # SQLAlchemy declarative base
+│   │   └── session.py     # Async database engine and session dependency
+│   ├── schemas/           # Pydantic request and response schemas
+│   ├── services/          # Business logic used by API routes
+│   └── main.py            # FastAPI application and router registration
+├── .env.example           # Environment variable template
+├── alembic.ini            # Alembic configuration
+├── pyproject.toml         # Python project metadata and dependencies
+└── uv.lock                # Locked dependency versions
+```
+
+## Useful commands
+
+```bash
+uv run alembic upgrade head       # Apply database migrations
+uv run alembic revision --autogenerate -m "describe change"
+uv run fastapi dev app/main.py    # Start the development server
+```
