@@ -10,11 +10,14 @@ class Settings(BaseSettings):
     # resume_bucket: str = "resumes"
     # audio_bucket: str = "interview-audio"
     jwt_secret: str
-    # access_token_minutes: int = 60
+    access_token_minutes: int = 60
+    verification_token_minutes: int = 60 * 24
     # llm_provider: str
     # llm_api_key: str
     # llm_model: str
-    # frontend_url: str
+    frontend_url: str
+    environment: str = "development"  # development, staging, production
+    log_level: str = "INFO"
 
 settings = Settings()
-print(Settings().model_dump())
+# print(Settings().model_dump())

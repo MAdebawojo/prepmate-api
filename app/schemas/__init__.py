@@ -1,0 +1,1 @@
+"""Schemas here are used for data validation and serialization/deserialization of request and response payloads. Basically DTOs (Data Transfer Objects)"""

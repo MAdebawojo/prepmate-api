@@ -11,7 +11,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import UUID, JSONB
 from sqlalchemy.orm import relationship
 
-from db import Base
+from app.db.base import Base
 
 class FindingResponse(Base):
     __tablename__ = "finding_responses"

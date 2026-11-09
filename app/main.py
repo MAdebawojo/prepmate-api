@@ -1,37 +1,23 @@
+from fastapi import FastAPI
+
+from app.api.auth import router as auth_router
+from app.api.root import router as root_router
+
+from app.core.config import settings
+from app.core.errors import (
+    AppError,
+    app_error_handler,
+    unhandled_error_handler,
+)
 from app.core.logging import setup_logging
 
-setup_logging()
+setup_logging(settings.log_level)
 
-import logging
+app = FastAPI(title="PrepMate API")
 
-from fastapi import FastAPI, Depends
-from sqlalchemy import text
+app.add_exception_handler(AppError, app_error_handler)
+app.add_exception_handler(Exception, unhandled_error_handler)
 
-from app.db.session import get_session
-
-logger = logging.getLogger(__name__)
-
-app = FastAPI()
-
-
-@app.get("/")
-async def root():
-    logger.info("Root endpoint accessed")
-    return {"message": "Prepmate API is running"}
-
-@app.get("/items/{item_id}")
-def read_item(item_id: int, q: str | None = None):
-    return {"item_id": item_id, "q": q}
-
-@app.get("/health")
-async def health(session=Depends(get_session)):
-    try:
-        await session.execute(text("SELECT 1"))
-
-        logger.info("Database health check successful")
-
-        return {"status": "ok", "database": "connected"}
-
-    except Exception:
-        logger.exception("Database health check failed")
-        raise
+# Register routers
+app.include_router(root_router)
+app.include_router(auth_router)

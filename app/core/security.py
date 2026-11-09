@@ -1,7 +1,7 @@
 import jwt
 from datetime import datetime, timedelta, timezone
 from pwdlib import PasswordHash
-from config import settings
+from .config import settings
 
 _hasher = PasswordHash.recommended()
 
