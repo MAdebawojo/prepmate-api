@@ -1,4 +1,4 @@
-from typing import Generic, Literal, TypeVar
+from typing import Any, Generic, Literal, TypeVar
 
 from pydantic import BaseModel
 
@@ -9,3 +9,10 @@ class ApiResponse(BaseModel, Generic[T]):
     status: Literal["success", "error"]
     data: T
     message: str
+
+def success(data: Any = None, message: str = "") -> ApiResponse[Any]:
+    return ApiResponse[Any](
+        status="success",
+        data={} if data is None else data,
+        message=message,
+    )
