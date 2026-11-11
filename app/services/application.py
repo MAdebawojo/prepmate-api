@@ -13,12 +13,19 @@ log = logging.getLogger(__name__)
 
 
 async def get_owned_application(
-    session: AsyncSession, user: User, application_id: uuid.UUID
+    session: AsyncSession,
+    user: User,
+    application_id: uuid.UUID,
+    for_update: bool = False,
 ) -> Application:
-    application = await session.scalar(
-        select(Application).where(
-            Application.id == application_id, Application.user_id == user.id)
+    statement = select(Application).where(
+        Application.id == application_id,
+        Application.user_id == user.id,
     )
+    if for_update:
+        statement = statement.with_for_update()
+
+    application = await session.scalar(statement)
     if application is None:
         log.warning(
             "application not found or not owned user_id=%s application_id=%s",
