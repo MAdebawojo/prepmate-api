@@ -26,6 +26,21 @@ MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
 
+async def get_owned_resume(
+    session: AsyncSession, user: User, resume_id: uuid.UUID, for_update: bool = False
+) -> Resume:
+    statement = (
+        select(Resume)
+        .join(Application, Application.id == Resume.application_id)
+        .where(Resume.id == resume_id, Application.user_id == user.id)
+    )
+    if for_update:
+        statement = statement.with_for_update(of=Resume)
+    resume = await session.scalar(statement)
+    if resume is None:
+        log.warning("resume not found or not owned user_id=%s resume_id=%s", user.id, resume_id)
+        raise AppError(404, "Resume not found")
+    return resume
 
 def validate_file(filename: str, data: bytes) -> str:
     """
@@ -202,10 +217,13 @@ async def upload_resume(
             application_id=application_id,
             document_type="original",
             version_number=next_version,
-            content={},
+            content=None,
             storage_path=storage_path,
             ai_meta={
                 "extracted_text": extracted_text,
+                "structuring_status": "pending",
+                "structuring_error": None,
+                "structuring_meta": None,
             },
         )
 

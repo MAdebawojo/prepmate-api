@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.ai.errors import AIOutputError, AIProviderError
 from app.api import resume
 from app.api.auth import router as auth_router
 from app.api.root import router as root_router
@@ -10,6 +11,8 @@ from app.api.applications import router as applications_router
 from app.core.config import settings
 from app.core.errors import (
     AppError,
+    ai_output_error_handler,
+    ai_provider_error_handler,
     app_error_handler,
     http_exception_handler,
     request_validation_error_handler,
@@ -23,10 +26,10 @@ app = FastAPI(title="PrepMate API")
 
 app.add_exception_handler(AppError, app_error_handler)
 app.add_exception_handler(StarletteHTTPException, http_exception_handler)
-app.add_exception_handler(
-    RequestValidationError,
-    request_validation_error_handler,
-)
+app.add_exception_handler(RequestValidationError,request_validation_error_handler)
+app.add_exception_handler(AIOutputError, ai_output_error_handler)
+app.add_exception_handler(AIProviderError, ai_provider_error_handler)
+
 app.add_exception_handler(Exception, unhandled_error_handler)
 
 # Register routers

@@ -6,6 +6,8 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.ai.errors import AIOutputError, AIProviderError
+
 from app.core.response import ApiResponse
 
 log = logging.getLogger(__name__)
@@ -66,6 +68,16 @@ async def request_validation_error_handler(
         {"errors": errors},
     )
 
+async def ai_output_error_handler(request: Request, exc: AIOutputError):
+    log.error("ai output error prompt=%s reason=%s", exc.prompt_id, exc.reason)
+    return _error_response(
+        502, "The AI service could not produce a usable answer. Please try again", {})
+
+
+async def ai_provider_error_handler(request: Request, exc: AIProviderError):
+    log.error("ai provider error: %s", exc)
+    return _error_response(
+        503, "The AI service is temporarily unavailable. Please try again later", {})
 
 async def unhandled_error_handler(request: Request, exc: Exception):
     log.exception("unhandled error on %s %s", request.method, request.url.path)

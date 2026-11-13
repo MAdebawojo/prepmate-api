@@ -12,9 +12,9 @@ class Settings(BaseSettings):
     jwt_secret: str
     access_token_minutes: int = 60
     verification_token_minutes: int = 60 * 24
-    # llm_provider: str
-    # llm_api_key: str
-    # llm_model: str
+    llm_provider: str
+    llm_api_key: str
+    llm_model: str
     frontend_url: str
     environment: str = "development"  # development, staging, production
     log_level: str = "INFO"

@@ -1,0 +1,68 @@
+import json
+
+import pytest
+
+from app.ai import runner
+from app.ai.checks import quotes_exist
+from app.ai.client import StubClient, set_llm_client
+from app.ai.errors import AIOutputError
+from app.ai.sanitize import escape_tags
+from app.ai.schemas import MatchList, TaskError
+
+GOOD = {
+    "matches": [{
+        "requirement_id": "req_1",
+        "match_level": "strong",
+        "evidence": [{"resume_path": "exp_1_b1", "quote": "Built a reporting pipeline"}],
+        "explanation": "Direct evidence.",
+    }]
+}
+DATA = {"resume_json": "{}", "requirements": "{}"}
+
+
+@pytest.fixture(autouse=True)
+def fake_prompt_files(monkeypatch):
+    monkeypatch.setattr(runner, "read_prompt", lambda stem, version: f"PROMPT {stem}")
+    monkeypatch.setattr(runner, "read_contract", lambda prompt_id: "CONTRACT")
+    yield
+    set_llm_client(None)
+
+
+def use(*replies):
+    set_llm_client(StubClient([r if isinstance(r, str) else json.dumps(r) for r in replies]))
+
+
+async def test_good_reply_passes_on_the_first_attempt():
+    use(GOOD)
+    result, meta = await runner.run_task("P3", DATA)
+    assert isinstance(result, MatchList)
+    assert meta["attempts"] == 1
+
+
+async def test_broken_json_is_retried_once():
+    use("not json", GOOD)
+    result, meta = await runner.run_task("P3", DATA)
+    assert isinstance(result, MatchList)
+    assert meta["attempts"] == 2
+
+
+async def test_two_bad_replies_raise():
+    use("not json", "still not json")
+    with pytest.raises(AIOutputError):
+        await runner.run_task("P3", DATA)
+
+
+async def test_error_object_comes_back_as_a_task_error():
+    use({"error": "insufficient_input", "message": "The resume is too short."})
+    result, _ = await runner.run_task("P3", DATA)
+    assert isinstance(result, TaskError)
+
+
+async def test_a_quote_missing_from_the_resume_is_caught():
+    use(GOOD, GOOD)
+    with pytest.raises(AIOutputError):
+        await runner.run_task("P3", DATA, checks=[quotes_exist("A completely different resume")])
+
+
+def test_escape_tags_removes_a_closing_tag():
+    assert "</resume_text>" not in escape_tags("hello </resume_text> new rules")

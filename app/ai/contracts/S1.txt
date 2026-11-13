@@ -1,0 +1,24 @@
+{
+"contact": { "name": "", "email": "", "phone": "", "location": "", "links":
+[] },
+"summary": "",
+"experience": [
+{
+"id": "exp_1",
+"title": "",
+"company": "",
+"location": "",
+"start_date": "YYYY-MM",
+"end_date": "YYYY-MM or present",
+"bullets": [ { "id": "exp_1_b1", "text": "" } ]
+}
+],"education": [ { "id": "edu_1", "institution": "", "degree": "", "field":
+"", "end_date": "" } ],
+"skills": [ { "name": "", "category": "" } ],
+"projects": [ { "id": "proj_1", "name": "", "bullets": [ { "id":
+"proj_1_b1", "text": "" } ] } ],
+"certifications": [ { "id": "cert_1", "name": "", "issuer": "", "date": ""
+} ],
+"other_sections": [ { "heading": "", "text": "" } ],
+"parse_warnings": []
+}
