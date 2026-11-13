@@ -1,3 +1,4 @@
+import json 
 import logging
 import re
 import uuid
@@ -9,13 +10,18 @@ from fastapi import UploadFile
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.ai.schemas import ResumeContent
+from app.ai.schemas import ResumeContent
+from app.ai.checks import ids_unique
 from app.core.errors import AppError
 from app.core.config import settings
+from app.core.enums import DocumentType, StructuringStatus
 from app.db.models.application import Application
 from app.db.models.resume import Resume
 from app.db.models.user import User
 from app.document_processing.pdf_extractor import extract_pdf
 from app.document_processing.docx_extractor import extract_docx
+from app.schemas.resume import ResumeSummary
 from app.services.application import get_owned_application
 from app.storage.supabase_storage import upload_file, delete_files
 
@@ -25,6 +31,8 @@ RESUME_BUCKET = "resumes"
 MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
 
 ALLOWED_EXTENSIONS = {".pdf", ".docx"}
+
+MAX_CONTENT_CHARS = 200_000
 
 async def get_owned_resume(
     session: AsyncSession, user: User, resume_id: uuid.UUID, for_update: bool = False
@@ -87,7 +95,6 @@ def validate_file(filename: str, data: bytes) -> str:
         "wordprocessingml.document"
     )
 
-
 def extract_resume_text(data: bytes, extension: str) -> str:
     """Extract and clean text from the uploaded document."""
 
@@ -116,7 +123,6 @@ def extract_resume_text(data: bytes, extension: str) -> str:
 
     return extracted_text
 
-
 async def cleanup_uploaded_file(storage_path: str) -> None:
     """Attempt to remove a file if its database operation fails."""
 
@@ -127,7 +133,6 @@ async def cleanup_uploaded_file(storage_path: str) -> None:
             "failed to clean up uploaded resume storage_path=%s",
             storage_path,
         )
-
 
 async def upload_resume(
     session: AsyncSession,
@@ -258,3 +263,80 @@ async def upload_resume(
     )
 
     return resume
+
+async def list_application_resumes(
+    session: AsyncSession, user: User, application_id: uuid.UUID
+) -> list[ResumeSummary]:
+    await get_owned_application(session, user, application_id)
+    statement = (
+        select(
+            Resume.id,
+            Resume.application_id,
+            Resume.document_type,
+            Resume.version_number,
+            Resume.source_resume_id,
+            Resume.created_at,
+            Resume.ai_meta["structuring_status"].astext.label("structuring_status"),
+        )
+        .where(Resume.application_id == application_id)
+        .order_by(Resume.version_number.desc())
+    )
+    rows = (await session.execute(statement)).all()
+    return [ResumeSummary.model_validate(row, from_attributes=True) for row in rows]
+
+async def create_version(
+    session: AsyncSession,
+    user: User,
+    source_id: uuid.UUID,
+    content: dict,
+    doc_type: DocumentType,
+    origin: str,
+) -> Resume:
+
+    """Create a new version of a resume."""
+    source = await get_owned_resume(session, user, source_id)
+    application_id = source.application_id
+
+    # Lock the application row so two saves cannot take the same version number.
+    await get_owned_application(session, user, application_id, for_update=True)
+    latest = await session.scalar(
+        select(func.max(Resume.version_number)).where(Resume.application_id == application_id)
+    )
+
+    version = Resume(
+        application_id=application_id,
+        document_type=doc_type.value,
+        version_number=(latest or 0) + 1,
+        content=content,
+        source_resume_id=source.id,
+        ai_meta={"structuring_status": StructuringStatus.COMPLETED.value, "origin": origin},
+    )
+    session.add(version)
+    await session.commit()
+    await session.refresh(version)
+    log.info(
+        "resume version created user_id=%s resume_id=%s source_id=%s version=%s type=%s",
+        user.id, version.id, source.id, version.version_number, doc_type.value)
+    return version
+
+async def save_edited_version(
+    session: AsyncSession, user: User, resume_id: uuid.UUID, content: ResumeContent
+) -> Resume:
+    """Save a new edited version of a resume."""
+    source = await get_owned_resume(session, user, resume_id)
+    status = (source.ai_meta or {}).get("structuring_status")
+
+    if source.document_type == DocumentType.ORIGINAL and status != StructuringStatus.COMPLETED:
+        raise AppError(409, "This resume has not been structured yet")
+
+    problems = ids_unique(content)
+    if problems:
+        raise AppError(422, problems[0])
+
+    data = content.model_dump(mode="json")
+    if len(json.dumps(data)) > MAX_CONTENT_CHARS:
+        raise AppError(413, "The resume content is too large")
+    if data == source.content:
+        raise AppError(409, "There are no changes to save")
+
+    return await create_version(session, user, source.id, data, DocumentType.EDITED, "user_edit")

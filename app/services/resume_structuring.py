@@ -4,6 +4,7 @@ from typing import Any
 
 from datetime import datetime, timedelta, timezone
 
+from app.core.enums import StructuringStatus
 from app.core.errors import AppError
 from app.db.models.user import User
 from app.services.resume import get_owned_resume
@@ -61,7 +62,7 @@ async def mark_structuring_failed(
 
         resume.ai_meta = update_ai_meta(
             resume.ai_meta,
-            structuring_status="failed",
+            structuring_status=StructuringStatus.FAILED.value,
             structuring_error={
                 "code": code,
                 "message": message,
@@ -203,7 +204,7 @@ async def structure_resume(
 
         resume.ai_meta = update_ai_meta(
             resume.ai_meta,
-            structuring_status="completed",
+            structuring_status=StructuringStatus.COMPLETED.value,
             structuring_error=None,
             structuring_meta=task_meta,
         )
@@ -230,16 +231,16 @@ async def retry_resume_structuring_service(
 
     if resume.document_type != "original":
         raise AppError(400, "Only original resumes can be structured")
-    if status == "completed":
+    if status == StructuringStatus.COMPLETED:
         raise AppError(409, "This resume has already been structured")
-    if status == "pending" and _started_recently(ai_meta):
+    if status == StructuringStatus.PENDING and _started_recently(ai_meta):
         raise AppError(409, "This resume is still being processed")
     if not str(ai_meta.get("extracted_text") or "").strip():
         raise AppError(422, "This resume has no readable text to structure")
 
     resume.ai_meta = update_ai_meta(
         ai_meta,
-        structuring_status="pending",
+        structuring_status=StructuringStatus.PENDING.value,
         structuring_started_at=datetime.now(timezone.utc).isoformat(),
         structuring_error=None,
         structuring_meta=None,
