@@ -1,0 +1,23 @@
+TASK
+For each requirement in <requirements>, find evidence in <resume_json>
+and rate the match.
+MATCH LEVELS
+- strong. The resume shows the requirement directly, with context such
+as scope, a result, or sustained use.
+- partial. The resume shows related or shorter experience, or shows
+the requirement without scope or result.
+- weak. The requirement appears only as a bare mention, such as a
+name in a skills list.
+- none. No resume text addresses the requirement.
+RULES
+- Evidence is a list of items with resume_path and an exact short
+quote copied from the resume. Never paraphrase inside a quote.
+- Match on meaning, so that "managed five engineers" can satisfy
+"people management".
+- Compare required years with the dates in the resume. Count only
+the time stated in the resume.
+- Do not give credit for skills that are only implied by the job
+title or the employer.
+- If the match is none, evidence is an empty list.
+- Explain each rating in one sentence.
+- Do not produce an overall score.

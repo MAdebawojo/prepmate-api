@@ -23,6 +23,18 @@ _SEMAPHORE = asyncio.Semaphore(5)      # at most 5 model calls at the same time
 CALL_TIMEOUT_SECONDS = 90
 
 
+def _safe_check_summary(problems: list[str]) -> str:
+    categories = set()
+    for problem in problems:
+        if problem.startswith("quote not found in the resume:"):
+            categories.add("evidence quote not found in resume")
+        elif problem.startswith("resume_path does not exist:"):
+            categories.add("evidence path not found in resume")
+        else:
+            categories.add("other validation check")
+    return f"{len(problems)} check problem(s): {', '.join(sorted(categories))}"
+
+
 def strip_code_fences(raw: str) -> str:
     text = raw.strip()
     match = re.match(r"^```(?:json)?\s*(.*?)\s*```$", text, flags=re.DOTALL | re.IGNORECASE)
@@ -71,6 +83,7 @@ async def run_task(
     checks = tuple(checks)
     hint = ""
     started = time.monotonic()
+    last_reason = "reply failed validation"
     
     for attempt in (1, 2):
         try:
@@ -98,18 +111,21 @@ async def run_task(
                          prompt_id, spec.version, attempt, meta["seconds"])
                 return result, meta
 
-            reason = f"{len(problems)} check problem(s)"
+            reason = _safe_check_summary(problems)
+            last_reason = reason
             hint = ("\n\nYour last reply had these problems. Fix them and reply "
                     "with JSON only:\n- " + "\n- ".join(problems[:5]))
 
         except json.JSONDecodeError:
             reason = "reply was not valid JSON"
+            last_reason = reason
             hint = "\n\nYour last reply was not valid JSON. Reply with valid JSON only."
 
         except ValidationError as exc:
             errors = exc.errors()[:5]
             reason = "schema errors at " + ", ".join(
                 ".".join(str(part) for part in e["loc"]) + f" ({e['type']})" for e in errors)
+            last_reason = reason
             hint = ("\n\nYour last reply did not match the schema. Fix these and reply "
                     "with JSON only:\n- " + "\n- ".join(
                         ".".join(str(part) for part in e["loc"]) + ": " + e["msg"]
@@ -119,7 +135,10 @@ async def run_task(
                     prompt_id, spec.version, attempt, reason)
 
     log.error("ai call failed prompt=%s version=%s", prompt_id, spec.version)
-    raise AIOutputError(prompt_id, "reply failed validation after one retry")
+    raise AIOutputError(
+        prompt_id,
+        f"reply failed validation after one retry; last failure: {last_reason}",
+    )
 
 
 def unwrap(result: BaseModel | TaskError) -> BaseModel:

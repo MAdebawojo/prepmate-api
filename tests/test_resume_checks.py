@@ -1,11 +1,11 @@
-from app.ai.checks.resume_checks import (
+from app.ai.checks import (
     bullets_copied_exactly,
     dates_valid,
     ids_unique,
     coverage_warning,
 )
 
-from app.ai.schemas.resume import (
+from app.ai.schemas import (
     ResumeContent,
     Experience,
     Bullet,

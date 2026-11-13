@@ -2,6 +2,7 @@ import uuid
 
 from sqlalchemy import (
     Column,
+    Integer,
     String,
     Text,
     DateTime,
@@ -22,6 +23,7 @@ class AnalysisFinding(Base):
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     analysis_id = Column(UUID(as_uuid=True), ForeignKey("analysis_runs.id", ondelete="CASCADE"), nullable=False)
     finding_type = Column(String(30), nullable=False)
+    position = Column(Integer, nullable=False, default=0, server_default="0")
     title = Column(String(200), nullable=False)
     description = Column(Text, nullable=False)
     evidence = Column(JSONB, server_default=text("'[]'::jsonb"), nullable=False)

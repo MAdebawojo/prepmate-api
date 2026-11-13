@@ -1,0 +1,11 @@
+{
+"requirements": [
+{
+"id": "req_1",
+"original_text": "Exact wording from the job description",
+"category": "skill | experience | education | responsibility | other",
+"importance": "required | preferred | unclear"
+}
+],
+"warnings": []
+}

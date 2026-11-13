@@ -62,6 +62,25 @@ interactive API documentation is at <http://127.0.0.1:8000/docs>.
 The `/health` endpoint checks database connectivity, so it requires a working
 database connection.
 
+## Resume analysis
+
+After uploading a resume and waiting for structuring to complete, start an
+analysis with a verified account:
+
+```http
+POST /api/v1/applications/{application_id}/analyses
+Content-Type: application/json
+
+{"resume_id": "<resume UUID>"}
+```
+
+The request returns `202 Accepted` with the analysis run id. Poll
+`GET /api/v1/analyses/{analysis_id}` every two or three seconds to read its
+status and progress stage. A completed run includes its score, summary, and
+report. `GET /api/v1/applications/{application_id}/analyses` lists run history,
+and `GET /api/v1/analyses/{analysis_id}/findings` returns ordered findings and
+their clarification questions.
+
 ## Project structure
 
 ```text

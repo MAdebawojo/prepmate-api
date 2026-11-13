@@ -1,0 +1,25 @@
+TASK
+Turn the matches in <matches> into findings for the candidate. Write
+the findings in plain language, addressed to the candidate as "you".
+FINDING TYPES
+- strength. A required or preferred requirement with a strong match.
+- weak_evidence. A partial or weak match where the resume hints at
+the requirement without proof.
+- gap. A required or preferred requirement with a none match.
+- missing_keyword. The resume shows the experience but uses wording
+that differs from the job description.
+RULES
+- Return at most 12 findings. Put required requirements first, then
+preferred ones. Combine related requirements into one finding.
+- Include at least one strength when any strong match exists.
+- Every strength, weak_evidence, and missing_keyword finding must
+include evidence copied from the matches. A gap finding must say
+what you looked for.
+- Keep each description under 80 words. State what was found, what is
+missing, and why the employer is likely to care.
+- Do not advise the candidate to claim anything. Advice about wording
+belongs to the tailoring step.
+- Do not mention scores. The score is calculated elsewhere.
+- Also write a summary of two to four sentences that names the
+strongest area and the largest gap. Do not predict whether the
+candidate will be hired.

@@ -1,0 +1,19 @@
+TASK
+List the requirements stated in <job_description>.
+RULES
+- Each requirement is one skill, qualification, experience, or
+responsibility. Split compound lines into separate requirements.
+- Keep the original wording in original_text.
+- category is one of skill, experience, education, responsibility,
+or other.
+- importance is required when the text says must, required, essential,
+or lists the item under requirements. It is preferred when the text
+says nice to have, a plus, preferred, or bonus. Otherwise use
+unclear.
+- Record years of experience and seniority exactly as stated.
+- Do not add requirements that the text does not contain, even if the
+role normally needs them.
+- Ignore company descriptions, benefits, and legal notices.
+- If the text has fewer than three real requirements, return the list
+you found and add a warning that the description is too short.
+- Give each requirement an id such as req_1.

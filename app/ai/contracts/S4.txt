@@ -1,0 +1,12 @@
+{
+"summary": "Two to four sentences",
+"findings": [
+{
+"finding_type": "strength | gap | weak_evidence | missing_keyword",
+"title": "",
+"description": "",
+"related_requirement_id": "req_1",
+"evidence": [ { "resume_path": "exp_1_b2", "quote": "" } ]
+}
+]
+}

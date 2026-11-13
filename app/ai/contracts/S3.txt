@@ -1,0 +1,11 @@
+{
+"matches": [
+{
+"requirement_id": "req_1",
+"match_level": "strong | partial | weak | none",
+"evidence": [ { "resume_path": "exp_1_b2", "quote": "Exact words from
+the resume" } ],
+"explanation": "One sentence"
+}
+]
+}

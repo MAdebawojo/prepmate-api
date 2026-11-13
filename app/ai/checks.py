@@ -1,9 +1,11 @@
 from collections.abc import Callable, Iterator
+from collections import Counter
 from typing import Any
 
 from pydantic import BaseModel
 import re
-from collections import Counter
+
+from app.ai.schemas import FindingsOutput, MatchList, RequirementList
 
 Check = Callable[[BaseModel], list[str]]
 
@@ -214,3 +216,63 @@ def coverage_warning(
         )
 
     return None
+
+
+def requirement_ids_ok(result: BaseModel) -> list[str]:
+    if not isinstance(result, RequirementList):
+        return ["the result is not a requirement list"]
+
+    ids = [requirement.id for requirement in result.requirements]
+    problems = []
+    if len(ids) != len(set(ids)):
+        problems.append("requirement ids must be unique")
+    if any(re.fullmatch(r"req_[1-9]\d*", requirement_id) is None for requirement_id in ids):
+        problems.append("requirement ids must use the req_<positive integer> format")
+    return problems
+
+
+def covers_all(requirements: RequirementList) -> Check:
+    expected_ids = {requirement.id for requirement in requirements.requirements}
+
+    def check(result: BaseModel) -> list[str]:
+        if not isinstance(result, MatchList):
+            return ["the result is not a match list"]
+
+        match_ids = [match.requirement_id for match in result.matches]
+        counts = Counter(match_ids)
+        missing = sorted(expected_ids - counts.keys())
+        repeated = sorted(requirement_id for requirement_id, count in counts.items() if count > 1)
+        unexpected = sorted(counts.keys() - expected_ids)
+
+        problems = []
+        if missing:
+            problems.append(f"requirements are missing matches: {', '.join(missing)}")
+        if repeated:
+            problems.append(f"requirements have multiple matches: {', '.join(repeated)}")
+        if unexpected:
+            problems.append(f"matches reference unknown requirements: {', '.join(unexpected)}")
+        return problems
+
+    return check
+
+
+def req_refs_ok(requirements: RequirementList) -> Check:
+    valid_ids = {requirement.id for requirement in requirements.requirements}
+
+    def check(result: BaseModel) -> list[str]:
+        if not isinstance(result, FindingsOutput):
+            return ["the result is not a findings output"]
+
+        invalid_ids = sorted({
+            finding.related_requirement_id
+            for finding in result.findings
+            if finding.related_requirement_id not in valid_ids
+        })
+        if invalid_ids:
+            return [
+                "findings reference unknown requirements: "
+                + ", ".join(invalid_ids)
+            ]
+        return []
+
+    return check

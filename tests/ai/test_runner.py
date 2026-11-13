@@ -60,8 +60,22 @@ async def test_error_object_comes_back_as_a_task_error():
 
 async def test_a_quote_missing_from_the_resume_is_caught():
     use(GOOD, GOOD)
-    with pytest.raises(AIOutputError):
+    with pytest.raises(AIOutputError) as exc_info:
         await runner.run_task("P3", DATA, checks=[quotes_exist("A completely different resume")])
+    assert "evidence quote not found in resume" in exc_info.value.reason
+    assert "Built a reporting pipeline" not in exc_info.value.reason
+
+
+async def test_an_invalid_resume_path_is_reported_without_echoing_path():
+    use(GOOD, GOOD)
+    with pytest.raises(AIOutputError) as exc_info:
+        await runner.run_task(
+            "P3",
+            DATA,
+            checks=[lambda result: ["resume_path does not exist: private_resume_id"]],
+        )
+    assert "evidence path not found in resume" in exc_info.value.reason
+    assert "private_resume_id" not in exc_info.value.reason
 
 
 def test_escape_tags_removes_a_closing_tag():

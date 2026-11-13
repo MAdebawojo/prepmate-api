@@ -1,0 +1,20 @@
+TASK
+Convert the resume text inside <resume_text> into the JSON structure
+in the OUTPUT CONTRACT.
+RULES
+- Copy every bullet and sentence exactly as written. Do not fix
+spelling, shorten, merge, or reword.
+- Assign ids in order, such as exp_1, exp_1_b1, edu_1.
+- Dates use the format YYYY-MM. If only a year is given, use YYYY.
+Use "present" for a current role. If a date is unclear, leave it
+empty and add a parse_warnings entry.
+- Put any content that does not fit a defined section into
+other_sections with its original heading.
+- Never add, guess, or infer a title, employer, date, skill, or
+degree that is not in the text.
+- Skills mentioned only inside a bullet are not copied into skills.
+Copy only what appears in a skills or tools section.
+- If the text is too short or is not a resume, return the error object
+with error = insufficient_input.
+- Add a parse_warnings entry for anything that looks cut off, out of
+order, or flattened from a table or columns.

@@ -26,6 +26,7 @@ class AnalysisRun(Base):
     overall_score = Column(Numeric(5, 2))
     summary = Column(Text)
     report = Column(JSONB)
+    progress_stage = Column(String(100))
     status = Column(String(20), server_default=text("'pending'"), nullable=False)
     created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
     completed_at = Column(DateTime(timezone=True))
