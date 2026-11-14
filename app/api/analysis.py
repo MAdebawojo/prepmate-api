@@ -12,10 +12,98 @@ from app.schemas.analysis import (
     AnalysisRunList,
     AnalysisRunResponse,
     AnalysisStartRequest,
+    ClarificationResponseRequest,
+    ClarificationResponseResult,
+    ApplySuggestionsResult,
+    SuggestionList,
+    SuggestionResponse,
+    SuggestionUpdateRequest,
+    TailoringStatusResponse,
 )
 from app.services import analysis as analysis_service
+from app.services import tailoring as tailoring_service
 
 router = APIRouter(tags=["analyses"])
+
+
+@router.post(
+    "/analyses/{analysis_id}/tailoring",
+    status_code=status.HTTP_202_ACCEPTED,
+    response_model=ApiResponse[TailoringStatusResponse],
+)
+async def start_tailoring(
+    analysis_id: uuid.UUID,
+    background_tasks: BackgroundTasks,
+    user: User = Depends(require_verified_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await tailoring_service.start_tailoring(
+        session, user, analysis_id
+    )
+    background_tasks.add_task(tailoring_service.run_tailoring, analysis_id)
+    return success(data=result, message="Tailoring has been queued.")
+
+
+@router.get(
+    "/analyses/{analysis_id}/suggestions",
+    response_model=ApiResponse[SuggestionList],
+)
+async def list_tailoring_suggestions(
+    analysis_id: uuid.UUID,
+    user: User = Depends(require_verified_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await tailoring_service.list_suggestions(
+        session, user, analysis_id
+    )
+    return success(data=result, message="Tailoring suggestions retrieved.")
+
+
+@router.patch(
+    "/tailoring-suggestions/{suggestion_id}",
+    response_model=ApiResponse[SuggestionResponse],
+)
+async def update_tailoring_suggestion(
+    suggestion_id: uuid.UUID,
+    body: SuggestionUpdateRequest,
+    user: User = Depends(require_verified_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await tailoring_service.update_suggestion(
+        session, user, suggestion_id, body
+    )
+    return success(data=result, message="Tailoring suggestion updated.")
+
+
+@router.post(
+    "/analyses/{analysis_id}/apply",
+    response_model=ApiResponse[ApplySuggestionsResult],
+)
+async def apply_tailoring_suggestions(
+    analysis_id: uuid.UUID,
+    user: User = Depends(require_verified_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await tailoring_service.apply_tailoring_suggestions(
+        session, user, analysis_id
+    )
+    return success(data=result, message="Tailoring suggestions applied.")
+
+
+@router.post(
+    "/clarification-questions/{question_id}/responses",
+    response_model=ApiResponse[ClarificationResponseResult],
+)
+async def respond_to_clarification_question(
+    question_id: uuid.UUID,
+    body: ClarificationResponseRequest,
+    user: User = Depends(require_verified_user),
+    session: AsyncSession = Depends(get_session),
+):
+    result = await analysis_service.respond_to_clarification_question(
+        session, user, question_id, body.response_text
+    )
+    return success(data=result, message="Clarification response saved.")
 
 
 @router.post(

@@ -1,3 +1,4 @@
+import asyncio
 import json
 import logging
 import uuid
@@ -14,17 +15,21 @@ from sqlalchemy.orm import selectinload
 
 from app.ai.checks import (
     covers_all,
+    finding_ref_is,
     paths_exist,
     quotes_exist,
     requirement_ids_ok,
     req_refs_ok,
 )
 from app.ai.errors import AIOutputError, AIProviderError
-from app.ai.runner import run_task
+from app.ai.labels import LabelMap
+from app.ai.runner import run_task, unwrap
 from app.ai.schemas import (
     FindingsOutput,
+    FindingUpdate,
     Match,
     MatchList,
+    QuestionList,
     Requirement,
     RequirementList,
     TaskError,
@@ -33,6 +38,8 @@ from app.core.errors import AppError
 from app.db.models.analysis_finding import AnalysisFinding
 from app.db.models.analysis_run import AnalysisRun
 from app.db.models.application import Application
+from app.db.models.finding_clarification_question import FindingClarificationQuestion
+from app.db.models.finding_response import FindingResponse as FindingResponseModel
 from app.db.models.resume import Resume
 from app.db.models.user import User
 from app.schemas.analysis import (
@@ -41,6 +48,8 @@ from app.schemas.analysis import (
     AnalysisRunList,
     AnalysisRunResponse,
     ClarificationQuestionResponse,
+    ClarificationResponseRequest,
+    ClarificationResponseResult,
 )
 from app.services.application import get_owned_application
 from app.db.session import SessionLocal
@@ -378,6 +387,201 @@ async def run_analysis(run_id: uuid.UUID) -> None:
             run.completed_at = datetime.now(timezone.utc)
         finally:
             await session.commit()
+
+        if run.status != "completed":
+            return
+
+        try:
+            resume = await session.get(Resume, run.resume_id)
+            if resume is None or not isinstance(resume.content, dict):
+                raise AnalysisTaskError(
+                    "The resume is no longer available for clarification generation."
+                )
+            await generate_clarification_questions(session, run, resume.content)
+        except Exception:
+            await session.rollback()
+            log.exception(
+                "clarification question generation failed run_id=%s", run_id
+            )
+
+
+async def generate_clarification_questions(
+    session: AsyncSession,
+    run: AnalysisRun,
+    resume_content: dict[str, Any],
+) -> None:
+    findings = list(
+        (
+            await session.scalars(
+                select(AnalysisFinding)
+                .where(
+                    AnalysisFinding.analysis_id == run.id,
+                    AnalysisFinding.finding_type.in_(("gap", "weak_evidence")),
+                )
+                .order_by(
+                    AnalysisFinding.position,
+                    AnalysisFinding.created_at,
+                    AnalysisFinding.id,
+                )
+            )
+        ).all()
+    )
+    labels = LabelMap()
+    eligible_findings: list[tuple[AnalysisFinding, str]] = []
+    calls = []
+
+    for finding in findings:
+        label = labels.add("F", finding.id)
+        eligible_findings.append((finding, label))
+        line = (
+            f"{label} | {finding.finding_type} | {finding.description} | "
+            f"{finding.related_requirement or ''}"
+        )
+        calls.append(
+            run_task(
+                "P5",
+                {
+                    "finding": line,
+                    "resume_json": json.dumps(resume_content, ensure_ascii=False),
+                },
+                checks=[finding_ref_is(label)],
+            )
+        )
+
+    results = await asyncio.gather(*calls, return_exceptions=True)
+    questions_to_save = []
+    for (finding, label), result in zip(eligible_findings, results):
+        if isinstance(result, asyncio.CancelledError):
+            raise result
+        if isinstance(result, Exception):
+            log.warning(
+                "clarification call failed run_id=%s finding_id=%s error_type=%s",
+                run.id,
+                finding.id,
+                type(result).__name__,
+            )
+            continue
+
+        question_list, _ = result
+        if isinstance(question_list, TaskError):
+            log.warning(
+                "clarification call returned task error run_id=%s "
+                "finding_id=%s error=%s",
+                run.id,
+                finding.id,
+                question_list.error,
+            )
+            continue
+        if not isinstance(question_list, QuestionList):
+            log.warning(
+                "clarification call returned unexpected result run_id=%s "
+                "finding_id=%s",
+                run.id,
+                finding.id,
+            )
+            continue
+        if question_list.finding_ref != label:
+            log.warning(
+                "clarification call returned mismatched label run_id=%s "
+                "finding_id=%s",
+                run.id,
+                finding.id,
+            )
+            continue
+
+        questions_to_save.extend(
+            FindingClarificationQuestion(
+                finding_id=finding.id,
+                question_text=question.question_text,
+                sequence_number=question.sequence_number,
+            )
+            for question in question_list.questions
+        )
+
+    if questions_to_save:
+        session.add_all(questions_to_save)
+        await session.commit()
+
+
+async def respond_to_clarification_question(
+    session: AsyncSession,
+    user: User,
+    question_id: uuid.UUID,
+    response_text: str,
+) -> ClarificationResponseResult:
+    question = await session.scalar(
+        select(FindingClarificationQuestion)
+        .join(
+            AnalysisFinding,
+            AnalysisFinding.id == FindingClarificationQuestion.finding_id,
+        )
+        .join(AnalysisRun, AnalysisRun.id == AnalysisFinding.analysis_id)
+        .join(Application, Application.id == AnalysisRun.application_id)
+        .where(
+            FindingClarificationQuestion.id == question_id,
+            Application.user_id == user.id,
+        )
+        .options(
+            selectinload(FindingClarificationQuestion.finding)
+            .selectinload(AnalysisFinding.analysis)
+            .selectinload(AnalysisRun.resume)
+        )
+    )
+    if question is None:
+        raise AppError(404, "Clarification question not found")
+
+    finding = question.finding
+    resume = finding.analysis.resume
+    if not isinstance(resume.content, dict):
+        raise AppError(409, "The resume is no longer available")
+
+    response = FindingResponseModel(
+        clarification_question_id=question.id,
+        response_text=response_text,
+    )
+    session.add(response)
+    question.status = "answered"
+    await session.commit()
+
+    label = LabelMap().add("F", finding.id)
+    finding_line = (
+        f"{label} | {finding.finding_type} | {finding.title} | "
+        f"{finding.description} | {finding.related_requirement or ''}"
+    )
+    update_result, _ = await run_task(
+        "P6",
+        {
+            "finding": finding_line,
+            "question": question.question_text,
+            "candidate_answer": response_text,
+            "resume_json": json.dumps(resume.content, ensure_ascii=False),
+        },
+        checks=[finding_ref_is(label)],
+    )
+    update = unwrap(update_result)
+    if not isinstance(update, FindingUpdate):
+        raise RuntimeError("P6 returned an unexpected result type")
+
+    finding.status = update.new_status
+    finding.description = update.description
+    response.usable_facts = update.usable_facts
+    await session.commit()
+
+    return ClarificationResponseResult(
+        finding=AnalysisFindingResponse(
+            id=finding.id,
+            finding_type=finding.finding_type,
+            position=finding.position,
+            title=finding.title,
+            description=finding.description,
+            evidence=finding.evidence,
+            related_requirement=finding.related_requirement,
+            status=finding.status,
+        ),
+        needs_confirmation=update.needs_confirmation,
+        contradiction_note=update.contradiction_note,
+        usable_facts=update.usable_facts,
+    )
 
 
 async def get_analysis(

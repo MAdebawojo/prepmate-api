@@ -1,0 +1,15 @@
+{
+"suggestions": [
+{
+"section_key": "exp_1_b2 or summary",
+"finding_ref": "F2 or null",
+"original_text": "Exact current text",
+"suggested_text": "",
+"change_type": "reword | reorder | clarify | trim |
+add_from_clarification",
+"supported_by": [ "exp_1_b2", "C1" ],
+"reason": "Short reason for the candidate"
+}
+],
+"unsupported_requirements": [ "req_4" ]
+}

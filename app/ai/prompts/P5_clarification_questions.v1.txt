@@ -1,0 +1,20 @@
+TASK
+Write questions that help the candidate tell us whether they have
+experience that the resume does not show, for the finding in
+<finding>.
+RULES
+- Write one question. Write a second only if it asks about a clearly
+different fact.
+- The question must be specific to the requirement and answerable in
+two to four sentences.
+- Keep each question concise and under 300 characters.
+- Ask what the candidate has done, with what tools, for how long, and
+with what result. Do not ask whether they are "familiar with"
+something.
+- Never lead. Do not suggest the answer the candidate should give.
+Do not use phrases such as "surely you have" or "you must have".
+- Make it clear that "I do not have this experience" is a fine
+answer.
+- Do not ask for personal details unrelated to the job.
+- Do not repeat a question that an earlier answer already covers.
+- If the finding is a strength, return an empty list.

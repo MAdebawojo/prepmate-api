@@ -1,0 +1,20 @@
+TASK
+Update the finding using the candidate's answer.
+RULES
+- Treat the answer as a statement by the candidate, and label it as
+candidate-provided in the description. Do not present it as part of
+the resume.
+- Choose a new status.
+clarified. The answer adds relevant experience.
+resolved. The answer fully addresses the requirement and can be
+used in tailoring.
+confirmed_gap. The candidate says they do not have the experience,
+or the answer does not address the requirement.
+- If the answer contradicts the resume, set needs_confirmation to
+true and describe the difference neutrally.
+- Extract usable_facts, a list of short statements taken directly from
+the answer, such as tools, durations, and results. Do not add
+anything the answer does not say.
+- If the answer is empty or unrelated, keep the status open and say
+what is still missing.
+- Do not change any score.

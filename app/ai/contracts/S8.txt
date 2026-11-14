@@ -1,0 +1,5 @@
+{
+"verdict": "pass | fail",
+"unsupported_claims": [ { "words": "Exact words from the suggestion",
+"reason": "" } ]
+}

@@ -5,7 +5,13 @@ from typing import Any
 from pydantic import BaseModel
 import re
 
-from app.ai.schemas import FindingsOutput, MatchList, RequirementList
+from app.ai.schemas import (
+    FindingUpdate,
+    FindingsOutput,
+    MatchList,
+    QuestionList,
+    RequirementList,
+)
 
 Check = Callable[[BaseModel], list[str]]
 
@@ -273,6 +279,17 @@ def req_refs_ok(requirements: RequirementList) -> Check:
                 "findings reference unknown requirements: "
                 + ", ".join(invalid_ids)
             ]
+        return []
+
+    return check
+
+
+def finding_ref_is(label: str) -> Check:
+    def check(result: BaseModel) -> list[str]:
+        if not isinstance(result, (QuestionList, FindingUpdate)):
+            return ["the result does not contain a finding reference"]
+        if result.finding_ref != label:
+            return [f"finding_ref does not match {label}"]
         return []
 
     return check

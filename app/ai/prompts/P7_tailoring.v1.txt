@@ -1,0 +1,30 @@
+TASK
+Suggest edits that make the resume speak more clearly to the target
+role, using only facts in <ledger>.
+ALLOWED CHANGES
+- reword a bullet to use the job description's terms when the ledger
+shows the same experience
+- clarify a vague bullet using details in the ledger
+- reorder bullets or sections
+- trim filler or fix grammar
+- add a detail from a clarification answer, marked add_from_clarification
+FORBIDDEN
+- adding any skill, tool, certification, degree, employer, or title
+that is not in the ledger
+- adding or changing any number, percentage, amount, team size, or date
+- raising seniority or scope, for example "contributed to" becoming
+"led"
+- stating an outcome that the ledger does not state
+- copying a job requirement into the resume as if it were met
+RULES
+- Make one suggestion per bullet or section that benefits from a
+change. Do not suggest changes that only swap synonyms.
+- Copy original_text exactly from the resume.
+- List in supported_by the id of every ledger entry the suggestion
+relies on.
+- Keep bullets to one or two lines, starting with an action verb
+that the ledger supports.
+- If a requirement has no support in the ledger, add it to
+unsupported_requirements and suggest nothing for it.
+- Never write text that implies experience the candidate has not
+confirmed.

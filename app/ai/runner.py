@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from pydantic import BaseModel, ValidationError
 
 from app.ai.checks import Check
-from app.ai.client import get_llm_client
+from app.ai.client import LLMClient, get_llm_client
 from app.ai.errors import AIOutputError, AIProviderError
 from app.ai.loader import read_contract, read_prompt
 from app.ai.registry import PROMPTS, SHARED_SYSTEM_VERSION
@@ -20,7 +20,30 @@ from app.core.errors import AppError
 log = logging.getLogger(__name__)
 
 _SEMAPHORE = asyncio.Semaphore(5)      # at most 5 model calls at the same time
+_P5_SEMAPHORE = asyncio.Semaphore(2)
 CALL_TIMEOUT_SECONDS = 90
+
+
+async def _complete_with_limit(
+    prompt_id: str,
+    client: LLMClient,
+    system: str,
+    user: str,
+    temperature: float,
+) -> str:
+    if prompt_id == "P5":
+        async with _P5_SEMAPHORE:
+            async with _SEMAPHORE:
+                return await asyncio.wait_for(
+                    client.complete(system, user, temperature),
+                    timeout=CALL_TIMEOUT_SECONDS,
+                )
+
+    async with _SEMAPHORE:
+        return await asyncio.wait_for(
+            client.complete(system, user, temperature),
+            timeout=CALL_TIMEOUT_SECONDS,
+        )
 
 
 def _safe_check_summary(problems: list[str]) -> str:
@@ -87,11 +110,13 @@ async def run_task(
     
     for attempt in (1, 2):
         try:
-            async with _SEMAPHORE:
-                raw = await asyncio.wait_for(
-                    client.complete(system, user + hint, spec.temperature),
-                    timeout=CALL_TIMEOUT_SECONDS,
-                )
+            raw = await _complete_with_limit(
+                prompt_id,
+                client,
+                system,
+                user + hint,
+                spec.temperature,
+            )
         except asyncio.TimeoutError as exc:
             raise AIProviderError("The model call timed out") from exc
 

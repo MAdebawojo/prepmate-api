@@ -1,0 +1,8 @@
+{
+"finding_ref": "F2",
+"new_status": "open | clarified | resolved | confirmed_gap",
+"description": "Updated description",
+"needs_confirmation": false,
+"contradiction_note": "",
+"usable_facts": [ "Short statement taken from the answer" ]
+}

@@ -1,6 +1,8 @@
 import uuid
+from typing import Literal
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, UploadFile, status
+from fastapi.responses import StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -14,6 +16,7 @@ from app.core.response import ApiResponse, success
 from app.schemas.resume import ResumeResponse, ResumeList, ResumeVersionCreate
 from app.services.resume import get_owned_resume, upload_resume, list_application_resumes, save_edited_version
 from app.services.resume_structuring import structure_resume, retry_resume_structuring_service
+from app.services import resume_export
 
 router = APIRouter(tags=["Resumes"])
 
@@ -87,6 +90,37 @@ async def get_resume(
 ):
     resume = await get_owned_resume(session, user, resume_id)
     return success(message="Resume retrieved successfully.", data=ResumeResponse.model_validate(resume))
+
+
+@router.get("/resumes/{resume_id}/export")
+async def export_resume(
+    resume_id: uuid.UUID,
+    format: Literal["docx", "pdf"],
+    session: AsyncSession = Depends(get_session),
+    user: User = Depends(get_current_user),
+):
+    resume = await get_owned_resume(session, user, resume_id)
+    if not isinstance(resume.content, dict):
+        raise AppError(409, "This resume has not been structured yet")
+
+    if format == "docx":
+        data = resume_export.build_docx(resume.content)
+        media_type = (
+            "application/vnd.openxmlformats-officedocument."
+            "wordprocessingml.document"
+        )
+    else:
+        data = resume_export.build_pdf(resume.content)
+        media_type = "application/pdf"
+
+    return StreamingResponse(
+        iter([data]),
+        media_type=media_type,
+        headers={
+            "Content-Disposition": f'attachment; filename="resume.{format}"'
+        },
+    )
+
 
 @router.post(
     "/resumes/{resume_id}/versions",

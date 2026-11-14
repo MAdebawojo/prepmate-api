@@ -1,3 +1,4 @@
+import asyncio
 import json
 
 import pytest
@@ -76,6 +77,29 @@ async def test_an_invalid_resume_path_is_reported_without_echoing_path():
         )
     assert "evidence path not found in resume" in exc_info.value.reason
     assert "private_resume_id" not in exc_info.value.reason
+
+
+async def test_p5_calls_are_limited_to_two_concurrent_model_requests():
+    active = 0
+    max_active = 0
+
+    class ConcurrentClient:
+        async def complete(self, _system, _user, _temperature):
+            nonlocal active, max_active
+            active += 1
+            max_active = max(max_active, active)
+            await asyncio.sleep(0.01)
+            active -= 1
+            return '{"finding_ref":"F1","questions":[]}'
+
+    set_llm_client(ConcurrentClient())
+
+    results = await asyncio.gather(
+        *(runner.run_task("P5", {"finding": f"F{index}"}) for index in range(6))
+    )
+
+    assert max_active == 2
+    assert len(results) == 6
 
 
 def test_escape_tags_removes_a_closing_tag():

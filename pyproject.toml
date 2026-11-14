@@ -17,4 +17,5 @@ dependencies = [
     "python-multipart>=0.0.33",
     "sqlalchemy[asyncio]>=2.1.8",
     "supabase>=2.34.1",
+    "weasyprint>=66.0",
 ]

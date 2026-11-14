@@ -1,0 +1,4 @@
+{
+"finding_ref": "F2",
+"questions": [ { "sequence_number": 1, "question_text": "" } ]
+}
