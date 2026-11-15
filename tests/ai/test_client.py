@@ -99,3 +99,32 @@ async def test_non_transient_status_is_not_retried(
         await http.aclose()
 
     assert attempts == 1
+
+
+async def test_provider_error_code_is_reported_without_response_message():
+    async def handler(_: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            403,
+            json={
+                "error": {
+                    "status": "PERMISSION_DENIED",
+                    "message": "Do not include this response message in logs",
+                }
+            },
+        )
+
+    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    client = GeminiClient("test-key", "test-model")
+    await client._http.aclose()
+    client._http = http
+
+    try:
+        with pytest.raises(
+            AIProviderError,
+            match="403 \\(PERMISSION_DENIED\\)",
+        ) as error:
+            await client.complete("system", "user", 0.0)
+    finally:
+        await http.aclose()
+
+    assert "Do not include this response message" not in str(error.value)

@@ -97,8 +97,16 @@ class GeminiClient:
                 )
 
             if response.status_code != 200:
-                log.error("model call failed status=%s", response.status_code)
-                raise AIProviderError(f"The model returned status {response.status_code}")
+                provider_code = self._read_provider_error_code(response)
+                log.error(
+                    "model call failed status=%s provider_code=%s",
+                    response.status_code,
+                    provider_code or "unknown",
+                )
+                raise AIProviderError(
+                    f"The model returned status {response.status_code}"
+                    + (f" ({provider_code})" if provider_code else "")
+                )
             return self._read_text(response.json())
 
         raise AIProviderError("The model call failed")
@@ -113,6 +121,22 @@ class GeminiClient:
         if not text.strip():
             raise AIProviderError("The model returned an empty answer")
         return text
+
+    @staticmethod
+    def _read_provider_error_code(response: httpx.Response) -> str | None:
+        try:
+            data = response.json()
+        except ValueError:
+            return None
+        error = data.get("error") if isinstance(data, dict) else None
+        code = error.get("status") if isinstance(error, dict) else None
+        if (
+            isinstance(code, str)
+            and code.isascii()
+            and code.replace("_", "").isalnum()
+        ):
+            return code
+        return None
 
 
 class StubClient:
