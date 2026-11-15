@@ -1,5 +1,6 @@
 import asyncio
 import logging
+from collections.abc import Sequence
 from typing import Protocol
 
 import httpx
@@ -12,7 +13,7 @@ log = logging.getLogger(__name__)
 MAX_PROVIDER_ATTEMPTS = 4
 INITIAL_RETRY_DELAY_SECONDS = 2
 MAX_RETRY_DELAY_SECONDS = 8
-TRANSIENT_STATUS_CODES = {429, 500, 502, 503, 504}
+RETRYABLE_STATUS_CODES = {500, 502, 503, 504}
 
 
 def _retry_delay(attempt: int) -> int:
@@ -35,7 +36,18 @@ class GeminiClient:
     #         timeout=timeout,
     #         headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
     #     )
-    def __init__(self, api_key: str, model: str, timeout: float = 90.0):
+    def __init__(
+        self,
+        api_keys: str | Sequence[str],
+        model: str,
+        timeout: float = 90.0,
+    ):
+        self._api_keys = (
+            (api_keys,) if isinstance(api_keys, str) else tuple(api_keys)
+        )
+        self._api_keys = tuple(key.strip() for key in self._api_keys if key.strip())
+        if not self._api_keys:
+            raise ValueError("At least one Gemini API key must be configured")
         self._model = model
         self._http = httpx.AsyncClient(
             timeout=httpx.Timeout(
@@ -44,10 +56,7 @@ class GeminiClient:
                 write=30.0,
                 pool=10.0,
             ),
-            headers={
-                "x-goog-api-key": api_key,
-                "Content-Type": "application/json",
-            },
+            headers={"Content-Type": "application/json"},
         )
 
     async def complete(self, system: str, user: str, temperature: float) -> str:
@@ -61,45 +70,70 @@ class GeminiClient:
         }
         url = f"{self.BASE_URL}/{self._model}:generateContent"
 
-        for attempt in range(1, MAX_PROVIDER_ATTEMPTS + 1):
-            try:
-                response = await self._http.post(url, json=payload)
-            except httpx.HTTPError as exc:
-                log.warning(
-                    "model call failed attempt=%s/%s error=%s",
-                    attempt,
-                    MAX_PROVIDER_ATTEMPTS,
-                    type(exc).__name__,
-                )
-                if attempt == MAX_PROVIDER_ATTEMPTS:
-                    raise AIProviderError("The model could not be reached") from exc
-                await asyncio.sleep(_retry_delay(attempt))
-                continue
-
-            if response.status_code in TRANSIENT_STATUS_CODES:
-                if attempt < MAX_PROVIDER_ATTEMPTS:
+        for key_index, api_key in enumerate(self._api_keys, start=1):
+            for attempt in range(1, MAX_PROVIDER_ATTEMPTS + 1):
+                try:
+                    response = await self._http.post(
+                        url,
+                        json=payload,
+                        headers={"x-goog-api-key": api_key},
+                    )
+                except httpx.HTTPError as exc:
                     log.warning(
-                        "model call returned status=%s attempt=%s/%s, retrying",
-                        response.status_code,
+                        "model call failed attempt=%s/%s error=%s",
                         attempt,
                         MAX_PROVIDER_ATTEMPTS,
+                        type(exc).__name__,
                     )
+                    if attempt == MAX_PROVIDER_ATTEMPTS:
+                        raise AIProviderError(
+                            "The model could not be reached"
+                        ) from exc
                     await asyncio.sleep(_retry_delay(attempt))
                     continue
-                log.error(
-                    "model call failed status=%s after %s attempts",
-                    response.status_code,
-                    MAX_PROVIDER_ATTEMPTS,
-                )
-                raise AIProviderError(
-                    f"The model returned status {response.status_code} "
-                    f"after {MAX_PROVIDER_ATTEMPTS} attempts"
-                )
 
-            if response.status_code != 200:
-                log.error("model call failed status=%s", response.status_code)
-                raise AIProviderError(f"The model returned status {response.status_code}")
-            return self._read_text(response.json())
+                if response.status_code == 429:
+                    if key_index < len(self._api_keys):
+                        log.warning(
+                            "Gemini API key rate-limited; trying next configured key "
+                            "key_index=%s key_count=%s",
+                            key_index,
+                            len(self._api_keys),
+                        )
+                        break
+                    log.error(
+                        "Gemini API requests were rate-limited for all configured keys"
+                    )
+                    raise AIProviderError(
+                        "The model quota was exhausted for all configured API keys"
+                    )
+
+                if response.status_code in RETRYABLE_STATUS_CODES:
+                    if attempt < MAX_PROVIDER_ATTEMPTS:
+                        log.warning(
+                            "model call returned status=%s attempt=%s/%s, retrying",
+                            response.status_code,
+                            attempt,
+                            MAX_PROVIDER_ATTEMPTS,
+                        )
+                        await asyncio.sleep(_retry_delay(attempt))
+                        continue
+                    log.error(
+                        "model call failed status=%s after %s attempts",
+                        response.status_code,
+                        MAX_PROVIDER_ATTEMPTS,
+                    )
+                    raise AIProviderError(
+                        f"The model returned status {response.status_code} "
+                        f"after {MAX_PROVIDER_ATTEMPTS} attempts"
+                    )
+
+                if response.status_code != 200:
+                    log.error("model call failed status=%s", response.status_code)
+                    raise AIProviderError(
+                        f"The model returned status {response.status_code}"
+                    )
+                return self._read_text(response.json())
 
         raise AIProviderError("The model call failed")
 
@@ -134,7 +168,12 @@ def get_llm_client() -> LLMClient:
     global _client
     if _client is None:
         if settings.llm_provider == "gemini":
-            _client = GeminiClient(settings.llm_api_key, settings.llm_model)
+            api_keys = settings.llm_api_key_list
+            if not api_keys:
+                raise RuntimeError(
+                    "Configure LLM_API_KEY or LLM_API_KEYS for the Gemini provider"
+                )
+            _client = GeminiClient(api_keys, settings.llm_model)
         elif settings.llm_provider == "stub":
             _client = StubClient()
         else:
