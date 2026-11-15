@@ -3,7 +3,6 @@ import pytest
 
 from app.ai.client import GeminiClient
 from app.ai.errors import AIProviderError
-from app.core.config import Settings
 
 
 def successful_response() -> httpx.Response:
@@ -17,31 +16,7 @@ def successful_response() -> httpx.Response:
     )
 
 
-def test_llm_api_key_list_parses_comma_separated_keys_in_order():
-    settings = Settings.model_construct(
-        llm_api_keys=" first-key, second-key, first-key ,, ",
-        llm_api_key="legacy-key",
-    )
-
-    assert settings.llm_api_key_list == ("first-key", "second-key")
-
-
-def test_llm_api_key_list_falls_back_to_legacy_single_key():
-    settings = Settings.model_construct(
-        llm_api_keys=None,
-        llm_api_key=" legacy-key ",
-    )
-
-    assert settings.llm_api_key_list == ("legacy-key",)
-
-
-def test_llm_api_key_list_can_be_empty_when_no_key_is_configured():
-    settings = Settings.model_construct(llm_api_keys=None, llm_api_key=None)
-
-    assert settings.llm_api_key_list == ()
-
-
-@pytest.mark.parametrize("failure_status", [500, 502, 503, 504])
+@pytest.mark.parametrize("failure_status", [429, 500, 502, 503, 504])
 async def test_transient_status_retries_then_succeeds(
     failure_status: int, monkeypatch: pytest.MonkeyPatch
 ):
@@ -68,53 +43,6 @@ async def test_transient_status_retries_then_succeeds(
 
     assert statuses == []
     assert delays == [2, 4, 8]
-
-
-async def test_rate_limit_fails_over_to_next_key_without_logging_keys(
-    caplog: pytest.LogCaptureFixture,
-):
-    headers = []
-    statuses = [429, 200]
-
-    async def handler(request: httpx.Request) -> httpx.Response:
-        headers.append(request.headers["x-goog-api-key"])
-        status = statuses.pop(0)
-        return successful_response() if status == 200 else httpx.Response(status)
-
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    client = GeminiClient(["first-secret", "second-secret"], "test-model")
-    await client._http.aclose()
-    client._http = http
-
-    try:
-        assert await client.complete("system", "user", 0.0) == '{"ok": true}'
-    finally:
-        await http.aclose()
-
-    assert headers == ["first-secret", "second-secret"]
-    assert "first-secret" not in caplog.text
-    assert "second-secret" not in caplog.text
-
-
-async def test_rate_limit_on_all_keys_raises_a_generic_provider_error():
-    headers = []
-
-    async def handler(request: httpx.Request) -> httpx.Response:
-        headers.append(request.headers["x-goog-api-key"])
-        return httpx.Response(429)
-
-    http = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    client = GeminiClient(["first-secret", "second-secret"], "test-model")
-    await client._http.aclose()
-    client._http = http
-
-    try:
-        with pytest.raises(AIProviderError, match="all configured API keys"):
-            await client.complete("system", "user", 0.0)
-    finally:
-        await http.aclose()
-
-    assert headers == ["first-secret", "second-secret"]
 
 
 async def test_transient_status_fails_after_four_attempts(
