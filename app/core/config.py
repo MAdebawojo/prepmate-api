@@ -15,6 +15,9 @@ class Settings(BaseSettings):
     llm_provider: str
     llm_api_key: str
     llm_model: str
+    llm_fallback_provider: str | None = None
+    llm_fallback_api_key: str | None = None
+    llm_fallback_model: str | None = None
     frontend_url: str
     environment: str = "development"  # development, staging, production
     log_level: str = "INFO"

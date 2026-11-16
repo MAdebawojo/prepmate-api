@@ -39,8 +39,19 @@ Edit `.env` and set the required values:
 | `ACCESS_TOKEN_MINUTES` | No | Access-token lifetime in minutes; defaults to `60`. |
 | `VERIFICATION_TOKEN_MINUTES` | No | Email-verification token lifetime in minutes; defaults to `1440`. |
 | `LOG_LEVEL` | No | Logging level; defaults to `INFO`. |
+| `LLM_PROVIDER` | Yes | Primary model provider: `gemini`, `groq`, or `stub`. |
+| `LLM_API_KEY` | Yes | API key for the primary provider. |
+| `LLM_MODEL` | Yes | Model name for the primary provider. |
+| `LLM_FALLBACK_PROVIDER` | No | Optional fallback provider, such as `groq`; used after the primary returns HTTP 429. |
+| `LLM_FALLBACK_API_KEY` | No | API key for the fallback provider. Configure with both other `LLM_FALLBACK_*` values. |
+| `LLM_FALLBACK_MODEL` | No | Model name for the fallback provider. Configure with both other `LLM_FALLBACK_*` values. |
 
 Keep `.env` private; it is ignored by Git. Do not commit credentials or secrets.
+For example, set `LLM_PROVIDER=gemini` with Gemini credentials for the primary,
+then set all three `LLM_FALLBACK_*` variables to Groq credentials and model for
+rate-limit failover. The primary retries transient errors before handing an
+HTTP 429 to the fallback. Other provider errors are not automatically switched
+over.
 
 ### 3. Apply database migrations
 
