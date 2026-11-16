@@ -12,6 +12,10 @@ name in a skills list.
 RULES
 - Evidence is a list of items with resume_path and an exact short
 quote copied from the resume. Never paraphrase inside a quote.
+- For resume_path, copy an ID exactly from <valid_resume_paths>. Do not
+invent an ID or use a section name, array index, or descriptive path.
+- Choose an ID that identifies the resume content supporting that
+quote. If no evidence supports a requirement, return an empty list.
 - Match on meaning, so that "managed five engineers" can satisfy
 "people management".
 - Compare required years with the dates in the resume. Count only

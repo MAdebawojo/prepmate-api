@@ -14,6 +14,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
 from app.ai.checks import (
+    collect_ids,
     covers_all,
     finding_ref_is,
     paths_exist,
@@ -325,6 +326,10 @@ async def run_analysis(run_id: uuid.UUID) -> None:
                 "P3",
                 {
                     "resume_json": json.dumps(resume.content, ensure_ascii=False),
+                    "valid_resume_paths": json.dumps(
+                        sorted(collect_ids(resume.content)),
+                        ensure_ascii=False,
+                    ),
                     "requirements": requirements.model_dump_json(),
                 },
                 checks=[

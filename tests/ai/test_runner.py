@@ -4,7 +4,7 @@ import json
 import pytest
 
 from app.ai import runner
-from app.ai.checks import quotes_exist
+from app.ai.checks import paths_exist, quotes_exist
 from app.ai.client import StubClient, set_llm_client
 from app.ai.errors import AIOutputError
 from app.ai.sanitize import escape_tags
@@ -19,6 +19,12 @@ GOOD = {
     }]
 }
 DATA = {"resume_json": "{}", "requirements": "{}"}
+RESUME_CONTENT = {
+    "experience": [{
+        "id": "exp_1",
+        "bullets": [{"id": "exp_1_b1"}],
+    }]
+}
 
 
 @pytest.fixture(autouse=True)
@@ -65,6 +71,36 @@ async def test_a_quote_missing_from_the_resume_is_caught():
         await runner.run_task("P3", DATA, checks=[quotes_exist("A completely different resume")])
     assert "evidence quote not found in resume" in exc_info.value.reason
     assert "Built a reporting pipeline" not in exc_info.value.reason
+
+
+async def test_an_existing_resume_path_passes_validation():
+    use(GOOD)
+    result, _ = await runner.run_task(
+        "P3",
+        DATA,
+        checks=[paths_exist(RESUME_CONTENT)],
+    )
+    assert isinstance(result, MatchList)
+
+
+async def test_a_resume_path_missing_from_the_resume_is_rejected():
+    invalid_path = {
+        "matches": [{
+            **GOOD["matches"][0],
+            "evidence": [{
+                "resume_path": "exp_1_b2",
+                "quote": "Built a reporting pipeline",
+            }],
+        }]
+    }
+    use(invalid_path, invalid_path)
+    with pytest.raises(AIOutputError) as exc_info:
+        await runner.run_task(
+            "P3",
+            DATA,
+            checks=[paths_exist(RESUME_CONTENT)],
+        )
+    assert "evidence path not found in resume" in exc_info.value.reason
 
 
 async def test_an_invalid_resume_path_is_reported_without_echoing_path():
